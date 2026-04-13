@@ -1,153 +1,102 @@
-# signal_processing
+# Physig
 
-## Core Logic
+Physig（フィジグ）は、1次元信号処理において「目盛（物理座標軸）」を常に保持し、物理量に基づいた演算をメソッドチェーンで実現するためのPandas拡張ライブラリである。
 
-一次元信号処理では、ローパス・ハイパス・平滑化・微分・正規化など、**同じ種類の処理を何度も何度も適用**することになります。
+## 実装ステータス（MVP）
 
-そのたびに：
+- ✅ `Series.psg` アクセサ登録
+- ✅ `psg.shift(delta)`（物理座標ベースのシフト）
+- ✅ `psg.diff(delta)`（物理間隔ベースの差分）
+- ✅ index一様性バリデーション（厳密チェック）
+- ⏳ `lowpass` / `highpass` / `residue`
+- ⏳ `integrate` / `interp_like`
+- ⏳ `fft` / `psd`
 
-* 毎回ほぼ同じコードを書く
-* 複数列・複数信号に同じ処理を適用するためにループを書く
-* 過去に書いた便利な処理が再利用しづらい
+## コンセプト
 
-といった問題が発生します。
+従来の信号処理では、NumPy配列とサンプリングレートなどの変数が散逸しやすく、インデックスの取り違えや物理的意味の消失が課題であった。Physigは、Pandasの `Series` にカスタムアクセサ `psg` を提供し、以下の価値を実現する。
 
-このプロジェクトは、これらの「地味に面倒で、しかし頻出する問題」を根本から解決するための設計になっています。
+- **物理座標ベースの演算**: `shift` や `diff` を、行数ではなく index の物理単位（秒、mmなど）で行う。
+- **メソッドチェーンの可読性**: 処理の各ステップで常に「正しい目盛」が再生成されるため、直感的な記述が可能。
+- **名前空間の分離**: `psg` アクセサを介することで、Pandas標準のメソッドと物理量ベースのメソッドを明確に区別する。
 
----
+## インストールと開発環境
 
-### 課題
+本プロジェクトは `uv` を用いてパッケージ管理を行う。
 
-例えば通常の pandas DataFrame に対して信号処理を行う場合、次のようなコードになりがちです。
+```bash
+# クローンと環境構築
+git clone [https://github.com/your-repo/physig.git](https://github.com/your-repo/physig.git)
+cd physig
+uv sync
 
-```python
-for col in df.columns:
-    df[col] = lowpass_filter(df[col], cutoff=10)
-
-for col in df.columns:
-    df[col] = normalize(df[col])
+# 開発用スクリプトの実行
+uv run main.py
 ```
 
-このような処理は：
+## ディレクトリ構造
 
-* 冗長
-* 可読性が低い
-* 再利用性が低い
-* 処理のパイプラインが見えない
+機能ごとにモジュールを分離し、メンテナンス性を確保している。
 
-という問題を抱えています。
-
----
-
-### 発想の転換
-
-「DataFrame に信号処理機能を持たせればよい」
-
-ただし、ここで素直に `pandas.DataFrame` を継承するのは **アンチパターン** です。
-
-特に今回の用途では：
-
-* `_constructor`
-* `_getitem`
-* `_metadata`
-
-など、`_` から始まる内部メソッドを触る必要が出てきます。
-これは pandas の設計思想的にも **絶対にやってはいけない** 方法です。
-
----
-
-### 解決策：Accessor（アクセサー）を利用する
-
-pandas が公式に提供している拡張ポイントが **Accessor** です。
-
-これを利用することで、DataFrame を汚さずに機能拡張ができます。
-
-```python
-df.signum.lowpass(cutoff=10).normalize().diff()
+```text
+physig/
+├── core/               # 座標軸（index）の整合性チェック・基盤ロジック
+├── accessors/          # Pandasアクセサの登録と統合
+│   ├── base.py         # SignalAccessorクラス（各Mixinを統合）
+│   └── mixins/
+│       ├── override.py # Pandas標準メソッドの物理量対応（shift, diff等）
+│       ├── filter.py   # フィルタリングおよび残差（residue）抽出
+│       ├── transform.py# 数学演算・補間（interp_like, integrate等）
+│       └── spectrum.py # 周波数ドメイン解析（fft, psd等）
+└── utils/              # バリデーションユーティリティ
 ```
 
-このように、信号処理専用のメソッド群を DataFrame に「後付け」できます。
+## 主要機能
 
-* DataFrame を継承しない
-* 内部実装を壊さない
-* メソッドチェーンでパイプラインを表現できる
-* 複数列に対して自動で一括適用される
-* カスタム処理を再利用可能な形で登録できる
+### 1. Standard Overrides (`psg.override`)
+Pandas標準メソッドの挙動を物理量ベースに読み替える。
+- `psg.shift(delta)`: インデックスの物理的な差分だけデータを移動する。
+- `psg.diff(delta)`: 指定した物理間隔（$\Delta x$）での微分演算。
 
----
+### 2. Filtering & Residue (`psg.filter`)
+- `psg.lowpass(cutoff)` / `psg.highpass(cutoff)`: 物理単位（Hz等）で遮断周波数を指定。
+- `psg.residue()`: 直前の処理で取り除かれた成分（残差）を抽出し、元の信号との差分を返す。
 
-### 一括適用の仕組み
+### 3. Transformation (`psg.transform`)
+- `psg.integrate()`: indexの間隔を考慮した数値積分。
+- `psg.interp_like(other)`: 別のSeriesの物理座標に合わせた再サンプリング。
 
-Accessor 内部では、
+### 4. Spectrum Analysis (`psg.spectrum`)
+- `psg.fft()` / `psg.psd()`: 実行後、indexが自動的に周波数軸（Hz等）に変換されたSeriesを返す。
 
-* DataFrame の全列
-* または指定列
-
-に対して、定義された処理を **自動で一括適用** します。
-
-そのため、ユーザーはループを書く必要がありません。
-
-```python
-df.signum.apply(lowpass_filter, cutoff=10)
-```
-
-のような汎用適用も可能です。
-
----
-
-### 処理の分類と整理
-
-1D信号処理は性質ごとに明確に分類できます：
-
-* フィルタ系（lowpass, highpass, bandpass…）
-* 微分・積分系
-* 正規化・スケーリング系
-* 統計・特徴量系
-* カスタムユーザー定義処理
-
-これらを整理してモジュール化することで：
-
-* 実装が整理される
-* 拡張しやすくなる
-* 処理の見通しがよくなる
-
----
-
-### カスタム処理の再利用
-
-ユーザーが定義した処理も、Accessor に登録することで
+## 使用例
 
 ```python
-df.signum.my_special_filter(...)
+import pandas as pd
+import numpy as np
+import physig
+
+# サンプリングレート1kHzのデータ（indexは秒）
+df = pd.DataFrame({
+    "sensor_val": signal_data
+}, index=pd.Index(np.arange(0, 10, 0.001), name="time [s]"))
+
+# 0.2秒差分を計算し、その後0.5秒シフト
+processed = (
+    df["sensor_val"]
+    .psg.diff(0.2)
+    .psg.shift(0.5)
+)
 ```
 
-のように **次回以降も同じインターフェースで利用可能** になります。
+## ロードマップ
 
----
+- Phase 1（MVP済み）: `psg` + `shift`/`diff` + 一様index検証
+- Phase 2: `lowpass` / `highpass` / `residue` / `integrate` / `interp_like`
+- Phase 3: `fft` / `psd`
 
-### トレードオフ：IDE補完が効かない
+## 設計方針
 
-Accessor で動的にメソッドを追加する性質上、
-
-> IDE のコード補完が効きにくくなる
-
-という欠点があります。
-
-これは設計上のトレードオフですが、
-
-* 拡張性
-* 安全性
-* 再利用性
-* 可読性
-
-を優先した結果の選択です。
-
----
-
-### このツールの本質
-
-このプロジェクトは単なる信号処理ライブラリではありません。
-
-**「1D信号処理を DataFrame 上で、宣言的・再利用可能・一括適用可能にするための構造」**
-
-を提供するツールです。
+- **推測と断定の区別**: 内部でサンプリングレートを算出する際は、indexの連続性を厳密に確認する。
+- **非破壊的処理**: 常に適切な目盛を付与した新しいSeriesを返し、元のデータを書き換えない。
+- **ミニマリズム**: 信号処理の本質に徹し、可視化などの外部機能はPandasやMatplotlibのエコシステムに委ねる。
