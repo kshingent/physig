@@ -8,9 +8,9 @@ Physig（フィジグ）は、1次元信号処理において「目盛（物理�
 - ✅ `psg.shift(delta)`（物理座標ベースのシフト）
 - ✅ `psg.diff(delta)`（物理間隔ベースの差分）
 - ✅ index一様性バリデーション（厳密チェック）
-- ⏳ `lowpass` / `highpass` / `residue`
-- ⏳ `integrate` / `interp_like`
-- ⏳ `fft` / `psd`
+- ✅ `lowpass` / `highpass` / `residue`
+- ✅ `integrate` / `interp_like`
+- ✅ `fft` / `psd`
 
 ## コンセプト
 
@@ -92,8 +92,8 @@ processed = (
 ## ロードマップ
 
 - Phase 1（MVP済み）: `psg` + `shift`/`diff` + 一様index検証
-- Phase 2: `lowpass` / `highpass` / `residue` / `integrate` / `interp_like`
-- Phase 3: `fft` / `psd`
+- Phase 2（完了）: `lowpass` / `highpass` / `residue` / `integrate` / `interp_like`
+- Phase 3（完了）: `fft` / `psd`
 
 ## 設計方針
 
