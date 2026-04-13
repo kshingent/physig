@@ -7,7 +7,7 @@ from physig.utils.decorators import ensure_uniform_index
 
 
 class TransformMixin:
-    """Mathematical transformations: integration and resampling."""
+    """Mathematical transformations: integration, resampling, and quantization."""
 
     @ensure_uniform_index
     def integrate(self) -> pd.Series:
@@ -38,3 +38,28 @@ class TransformMixin:
         src_y = self._obj.to_numpy(dtype=float)
         interpolated = np.interp(dst_x, src_x, src_y)
         return pd.Series(interpolated, index=other.index, name=self._obj.name)
+
+    def quantize(self, step: float) -> pd.Series:
+        """Quantize signal values to the nearest multiple of *step*.
+
+        Simulates analog-to-digital converter (ADC) quantization or any
+        fixed-resolution discretization of the amplitude axis.
+
+        Parameters
+        ----------
+        step:
+            Quantization resolution (must be positive).  Each sample value is
+            rounded to the nearest ``n * step`` for integer *n*.
+
+        Returns
+        -------
+        pd.Series
+            Series with the same index and quantized values.
+        """
+        if not np.isfinite(step):
+            raise ValueError("step must be finite")
+        if step <= 0:
+            raise ValueError("step must be positive")
+        values = self._obj.to_numpy(dtype=float)
+        quantized = np.round(values / step) * step
+        return pd.Series(quantized, index=self._obj.index, name=self._obj.name)

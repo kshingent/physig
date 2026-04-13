@@ -20,7 +20,24 @@ class OverrideMixin:
         return shifted
 
     @ensure_uniform_index
-    def diff(self, delta: float) -> pd.Series:
+    def diff(self, delta: float, *, position: str = "backward") -> pd.Series:
+        """Compute a finite difference approximation of the derivative.
+
+        Parameters
+        ----------
+        delta:
+            Physical interval over which to compute the difference.  Must be a
+            positive multiple of the index step size.
+        position:
+            Where the derivative is evaluated relative to the differencing window.
+
+            * ``'backward'`` (default) – backward difference: result at the
+              *right* endpoint, ``(f(t) - f(t - delta)) / delta``.
+            * ``'forward'`` – forward difference: result at the *left* endpoint,
+              ``(f(t + delta) - f(t)) / delta``.
+            * ``'center'`` – central difference: result at the midpoint,
+              ``(f(t + delta) - f(t - delta)) / (2 * delta)``.
+        """
         if not np.isfinite(delta):
             raise ValueError("delta must be finite")
 
@@ -37,9 +54,24 @@ class OverrideMixin:
             raise ValueError("delta must align with the index spacing")
 
         values = self._obj.to_numpy(dtype=float)
-        if lag >= values.size:
-            raise ValueError("delta is too large for the series length")
+        n = values.size
 
-        diff_values = (values[lag:] - values[:-lag]) / aligned_delta
-        out_index = self._obj.index[lag:]
+        if position == "backward":
+            if lag >= n:
+                raise ValueError("delta is too large for the series length")
+            diff_values = (values[lag:] - values[:-lag]) / aligned_delta
+            out_index = self._obj.index[lag:]
+        elif position == "forward":
+            if lag >= n:
+                raise ValueError("delta is too large for the series length")
+            diff_values = (values[lag:] - values[:-lag]) / aligned_delta
+            out_index = self._obj.index[:-lag]
+        elif position == "center":
+            if 2 * lag >= n:
+                raise ValueError("delta is too large for the series length")
+            diff_values = (values[2 * lag :] - values[: -2 * lag]) / (2.0 * aligned_delta)
+            out_index = self._obj.index[lag : n - lag]
+        else:
+            raise ValueError("position must be 'backward', 'forward', or 'center'")
+
         return pd.Series(diff_values, index=out_index, name=self._obj.name)
