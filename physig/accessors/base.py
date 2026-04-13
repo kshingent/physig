@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import pandas as pd
 
-from physig.accessors.mixins import OverrideMixin
+from physig.accessors.mixins import FilterMixin, OverrideMixin, SpectrumMixin, TransformMixin
 from physig.core.validation import detect_index_step
 
 
 @pd.api.extensions.register_series_accessor("psg")
-class SignalAccessor(OverrideMixin):
+class SignalAccessor(OverrideMixin, FilterMixin, TransformMixin, SpectrumMixin):
     """Series accessor entrypoint for physically-aware operations."""
 
     def __init__(self, pandas_obj: pd.Series):
